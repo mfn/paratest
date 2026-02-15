@@ -104,6 +104,8 @@ final readonly class Options
      * @param array<non-empty-string, non-empty-string|true|list<non-empty-string>> $phpunitOptions
      * @param non-empty-string                                                      $runner
      * @param non-empty-string                                                      $tmpDir
+     * @param non-empty-string|null                                                 $gitDiffFilter
+     * @param non-empty-string|null                                                 $gitDiffBase
      */
     public function __construct(
         public Configuration $configuration,
@@ -120,6 +122,8 @@ final readonly class Options
         public bool $functional,
         public int $currentShard,
         public int $totalShards,
+        public ?string $gitDiffFilter = null,
+        public ?string $gitDiffBase = null,
     ) {
         $this->needsTeamcity = $configuration->outputIsTeamCity() || $configuration->hasLogfileTeamcity();
         $this->needsTestdox  = $configuration->outputIsTestDox() || $configuration->hasLogfileTestdoxText() || $configuration->hasLogfileTestdoxHtml();
@@ -211,6 +215,20 @@ final readonly class Options
             }
         }
 
+        assert($options['git-diff-filter'] === null || is_string($options['git-diff-filter']));
+        $gitDiffFilter = $options['git-diff-filter'];
+        assert($gitDiffFilter === null || $gitDiffFilter !== '');
+        unset($options['git-diff-filter']);
+
+        assert($options['git-diff-base'] === null || is_string($options['git-diff-base']));
+        $gitDiffBase = $options['git-diff-base'];
+        assert($gitDiffBase === null || $gitDiffBase !== '');
+        unset($options['git-diff-base']);
+
+        if ($gitDiffBase !== null && $gitDiffFilter === null) {
+            throw new InvalidArgumentException('--git-diff-base requires --git-diff-filter to be set');
+        }
+
         // Must be a static non-customizable reference because ParaTest code
         // is strictly coupled with PHPUnit pinned version
         $phpunit = self::getPhpunitBinary();
@@ -264,6 +282,8 @@ final readonly class Options
             $functional,
             $currentShard,
             $totalShards,
+            $gitDiffFilter,
+            $gitDiffBase,
         );
     }
 
@@ -342,6 +362,18 @@ final readonly class Options
                 null,
                 InputOption::VALUE_OPTIONAL,
                 '<current>/<total> Run a specific part of the suite',
+            ),
+            new InputOption(
+                'git-diff-filter',
+                null,
+                InputOption::VALUE_REQUIRED,
+                'Run only test files changed in git diff. Value is passed to git --diff-filter (e.g. "AM" for added/modified)',
+            ),
+            new InputOption(
+                'git-diff-base',
+                null,
+                InputOption::VALUE_REQUIRED,
+                'Base branch or commit for --git-diff-filter (e.g. "origin/main"). Auto-detected if omitted.',
             ),
 
             // PHPUnit options
@@ -836,5 +868,10 @@ final readonly class Options
     public function hasShard(): bool
     {
         return $this->currentShard > 0 && $this->totalShards > 0;
+    }
+
+    public function hasGitDiffFilter(): bool
+    {
+        return $this->gitDiffFilter !== null;
     }
 }

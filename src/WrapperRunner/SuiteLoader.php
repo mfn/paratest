@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ParaTest\WrapperRunner;
 
 use Generator;
+use ParaTest\Git\GitDiffProvider;
 use ParaTest\Options;
 use PHPUnit\Event\Facade as EventFacade;
 use PHPUnit\Framework\Test;
@@ -28,12 +29,15 @@ use ReflectionClass;
 use ReflectionProperty;
 use Symfony\Component\Console\Output\OutputInterface;
 
+use function array_filter;
 use function array_keys;
 use function array_merge;
 use function array_slice;
+use function array_values;
 use function assert;
 use function ceil;
 use function count;
+use function explode;
 use function is_int;
 use function is_string;
 use function mt_srand;
@@ -120,8 +124,6 @@ final readonly class SuiteLoader
 
         (new TestSuiteFilterProcessor())->process($this->options->configuration, $testSuite);
 
-        $this->testCount = count($testSuite);
-
         $files = [];
         $tests = [];
         foreach ($this->loadFiles($testSuite) as $file => $test) {
@@ -150,9 +152,18 @@ final readonly class SuiteLoader
             }
         }
 
-        $this->tests = $this->options->functional
+        $resolvedTests = $this->options->functional
             ? $tests
             : array_keys($files);
+
+        if ($this->options->hasGitDiffFilter()) {
+            $resolvedTests   = $this->filterByGitDiff($resolvedTests);
+            $this->testCount = count($resolvedTests);
+        } else {
+            $this->testCount = count($testSuite);
+        }
+
+        $this->tests = $resolvedTests;
 
         if (! $this->options->configuration->hasCoverageReport()) {
             return;
@@ -251,5 +262,45 @@ final readonly class SuiteLoader
         }
 
         return $extractedTests;
+    }
+
+    /**
+     * Filter a list of tests to only include those whose file path
+     * appears in the git diff output.
+     *
+     * @param list<non-empty-string> $tests
+     *
+     * @return list<non-empty-string>
+     */
+    private function filterByGitDiff(array $tests): array
+    {
+        $gitDiffFilter = $this->options->gitDiffFilter;
+        assert($gitDiffFilter !== null);
+
+        $provider = new GitDiffProvider($this->options->cwd);
+
+        $base = $this->options->gitDiffBase;
+        if ($base === null) {
+            $base = $provider->getDefaultBase();
+        }
+
+        $base = $provider->resolveBase($base);
+
+        $changedFiles = $provider->getChangedFiles($base, $gitDiffFilter);
+
+        // Build a lookup set of changed file paths for fast matching
+        /** @var array<string, true> $changedSet */
+        $changedSet = [];
+        foreach ($changedFiles as $file) {
+            $changedSet[$file] = true;
+        }
+
+        return array_values(array_filter($tests, static function (string $test) use ($changedSet): bool {
+            // In functional mode, tests are encoded as "filepath\0methodname"
+            // Extract just the file path for comparison
+            $filePath = explode("\0", $test, 2)[0];
+
+            return isset($changedSet[$filePath]);
+        }));
     }
 }

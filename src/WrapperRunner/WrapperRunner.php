@@ -124,6 +124,13 @@ final class WrapperRunner implements RunnerInterface
         $result      = TestResultFacade::result();
 
         $this->pending = $suiteLoader->tests;
+
+        if ($this->pending === [] && $this->options->hasGitDiffFilter()) {
+            $this->output->writeln('No changed test files found for the given git diff filter. Nothing to run.');
+
+            return self::SUCCESS_EXIT;
+        }
+
         $this->printer->setTestCount($suiteLoader->testCount);
         $this->printer->start();
         $this->startWorkers();

@@ -217,4 +217,42 @@ final class OptionsTest extends TestBase
         self::assertSame(0, $options->totalShards);
         self::assertFalse($options->hasShard());
     }
+
+    public function testGitDiffFilterDefaultsToNull(): void
+    {
+        $options = $this->createOptionsFromArgv([], __DIR__);
+
+        self::assertNull($options->gitDiffFilter);
+        self::assertNull($options->gitDiffBase);
+        self::assertFalse($options->hasGitDiffFilter());
+    }
+
+    public function testGitDiffFilterOption(): void
+    {
+        $options = $this->createOptionsFromArgv(['--git-diff-filter' => 'AM'], __DIR__);
+
+        self::assertSame('AM', $options->gitDiffFilter);
+        self::assertNull($options->gitDiffBase);
+        self::assertTrue($options->hasGitDiffFilter());
+    }
+
+    public function testGitDiffFilterWithBaseOption(): void
+    {
+        $options = $this->createOptionsFromArgv([
+            '--git-diff-filter' => 'AM',
+            '--git-diff-base' => 'origin/main',
+        ], __DIR__);
+
+        self::assertSame('AM', $options->gitDiffFilter);
+        self::assertSame('origin/main', $options->gitDiffBase);
+        self::assertTrue($options->hasGitDiffFilter());
+    }
+
+    public function testGitDiffBaseWithoutFilterThrows(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('--git-diff-base requires --git-diff-filter');
+
+        $this->createOptionsFromArgv(['--git-diff-base' => 'origin/main'], __DIR__);
+    }
 }
