@@ -3,9 +3,6 @@ name: "CI"
 on:
   pull_request:
   push:
-    branches:
-      - "*.x"
-      - "renovate/*"
 
 env:
   INI_VALUES: zend.assertions=1,error_reporting=-1,date.timezone="Europe/Rome"
